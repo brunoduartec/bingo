@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bingo - Admin (Criar jogo)</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #111827;
+      --accent: #22c55e;
+      --muted: #94a3b8;
+      --text: #e2e8f0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", sans-serif;
+      background: radial-gradient(circle at 20% 20%, #1e293b, #0f172a 50%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+      gap: 16px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid #1f2937;
+      border-radius: 12px;
+      padding: 16px;
+    }
+    h1, h2 { margin: 0 0 12px; }
+    button {
+      padding: 12px 16px;
+      border-radius: 10px;
+      border: none;
+      background: var(--accent);
+      color: #052e16;
+      font-weight: 700;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    .muted { color: var(--muted); font-size: 14px; }
+    .pill {
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: #0b1220;
+      border: 1px solid #1f2937;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+      gap: 10px;
+    }
+    .item {
+      background: #0b1220;
+      border: 1px solid #1f2937;
+      border-radius: 10px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .item strong { color: var(--text); }
+    a { color: #38bdf8; }
+  </style>
+</head>
+<body>
+  <header>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <h1 style="margin:0;">Criar novo jogo</h1>
+      <span class="pill" id="saved-game">Jogo salvo: —</span>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <a href="./index.html" class="pill" style="text-decoration:none;">Ir para painel ao vivo</a>
+    </div>
+  </header>
+
+  <div class="card" style="display:flex;flex-direction:column;gap:12px;">
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+      <input id="input-name" type="text" placeholder="Nome do jogo" style="flex:1; min-width:200px; padding:10px; border-radius:8px; border:1px solid #1f2937; background:#0b1220; color:var(--text);">
+      <input id="input-prize" type="text" placeholder="Prêmio" style="flex:1; min-width:200px; padding:10px; border-radius:8px; border:1px solid #1f2937; background:#0b1220; color:var(--text);">
+      <button id="btn-create">Criar jogo</button>
+      <button id="btn-clear" style="background:#f87171;color:#1f2937;">Limpar jogo salvo</button>
+    </div>
+    <div class="muted" id="create-status">Clique em criar para iniciar um novo jogo.</div>
+  </div>
+
+  <div class="card">
+    <h2>Jogos recentes</h2>
+    <div class="list" id="recent-list"></div>
+    <div class="muted" id="recent-status">Carregando...</div>
+  </div>
+
+  <script>
+    const API_URL = "https://67jzf9cr3a.execute-api.us-east-1.amazonaws.com/dev"; // TODO: ajustar se necessário
+    const STORAGE_KEY = "bingoGameId";
+
+    const savedEl = document.getElementById('saved-game');
+    const statusEl = document.getElementById('create-status');
+    const recentListEl = document.getElementById('recent-list');
+    const recentStatusEl = document.getElementById('recent-status');
+    const btnCreate = document.getElementById('btn-create');
+    const btnClear = document.getElementById('btn-clear');
+    const inputName = document.getElementById('input-name');
+    const inputPrize = document.getElementById('input-prize');
+
+    function loadStoredGameId() {
+      try { return localStorage.getItem(STORAGE_KEY); } catch (e) { return null; }
+    }
+    function storeGameId(id) {
+      try { localStorage.setItem(STORAGE_KEY, id); } catch (e) {}
+      renderSaved();
+    }
+    function clearStoredGameId() {
+      try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+      renderSaved();
+    }
+    function renderSaved() {
+      const id = loadStoredGameId();
+      savedEl.textContent = id ? `Jogo salvo: ${id}` : 'Jogo salvo: —';
+    }
+
+    async function createGame() {
+      btnCreate.disabled = true;
+      statusEl.textContent = "Criando jogo...";
+      try {
+        const res = await fetch(`${API_URL}/games`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: inputName.value.trim() || "Jogo",
+            prize: inputPrize.value.trim() || "Prêmio",
+          }),
+        });
+        if (!res.ok) throw new Error('Falha ao criar jogo');
+        const data = await res.json();
+        storeGameId(data.gameId);
+        statusEl.textContent = `Jogo criado: ${data.gameId} (${data.name || "Jogo"}) prêmio: ${data.prize || "-"}. Já salvo para o painel.`;
+        fetchRecent();
+      } catch (err) {
+        console.error(err);
+        statusEl.textContent = "Erro ao criar jogo.";
+      } finally {
+        btnCreate.disabled = false;
+      }
+    }
+
+    async function updateGame() {
+      const gameId = loadStoredGameId();
+      if (!gameId) {
+        statusEl.textContent = "Nenhum jogo salvo para atualizar.";
+        return;
+      }
+      const payload = {};
+      if (inputName.value.trim()) payload.name = inputName.value.trim();
+      if (inputPrize.value.trim()) payload.prize = inputPrize.value.trim();
+      if (!payload.name && !payload.prize) {
+        statusEl.textContent = "Informe nome ou prêmio para atualizar.";
+        return;
+      }
+      btnCreate.disabled = true;
+      statusEl.textContent = "Atualizando jogo salvo...";
+      try {
+        const res = await fetch(`${API_URL}/games/${gameId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) throw new Error('Falha ao atualizar jogo');
+        const data = await res.json();
+        statusEl.textContent = `Jogo atualizado: ${data.gameId} (${data.name || "-"}) prêmio: ${data.prize || "-"}.`;
+        fetchRecent();
+      } catch (err) {
+        console.error(err);
+        statusEl.textContent = "Erro ao atualizar jogo.";
+      } finally {
+        btnCreate.disabled = false;
+      }
+    }
+
+    async function fetchRecent() {
+      recentStatusEl.textContent = "Carregando...";
+      recentListEl.innerHTML = '';
+      try {
+        const res = await fetch(`${API_URL}/games/recent`);
+        if (!res.ok) throw new Error('Erro ao buscar jogos');
+        const data = await res.json();
+        const items = data.items || [];
+        if (!items.length) {
+          recentStatusEl.textContent = "Nenhum jogo encontrado.";
+          return;
+        }
+        recentStatusEl.textContent = "";
+        items.forEach((item) => {
+          const div = document.createElement('div');
+          div.className = 'item';
+          div.innerHTML = `
+            <strong>${item.gameId}</strong>
+            <span class="muted">Nome: ${item.name || '—'}</span>
+            <span class="muted">Prêmio: ${item.prize || '—'}</span>
+            <span class="muted">Status: ${item.status || '—'}</span>
+            <span class="muted">Criado em: ${item.createdAt || '—'}</span>
+            <button style="background:#22c55e;color:#052e16;border:none;border-radius:8px;padding:8px;cursor:pointer;">Usar este jogo</button>
+          `;
+          div.querySelector('button').addEventListener('click', () => {
+            storeGameId(item.gameId);
+            inputName.value = item.name || "";
+            inputPrize.value = item.prize || "";
+            statusEl.textContent = `Jogo ${item.gameId} salvo para o painel.`;
+          });
+          recentListEl.appendChild(div);
+        });
+      } catch (err) {
+        console.error(err);
+        recentStatusEl.textContent = "Erro ao carregar jogos.";
+      }
+    }
+
+    async function loadSavedDetails() {
+      const id = loadStoredGameId();
+      if (!id) return;
+      try {
+        const res = await fetch(`${API_URL}/games/${id}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        inputName.value = data.name || "";
+        inputPrize.value = data.prize || "";
+        statusEl.textContent = `Jogo carregado: ${data.gameId}`;
+      } catch (e) {
+        // ignore
+      }
+    }
+
+    btnCreate.addEventListener('click', createGame);
+    btnClear.addEventListener('click', () => {
+      clearStoredGameId();
+      statusEl.textContent = "Jogo salvo limpo.";
+    });
+    const updateBtn = document.createElement('button');
+    updateBtn.textContent = "Atualizar jogo salvo";
+    updateBtn.style.cssText = "background:#38bdf8;color:#0b1220;border:none;border-radius:8px;padding:10px;cursor:pointer;";
+    updateBtn.addEventListener('click', updateGame);
+    document.querySelector('.card div').appendChild(updateBtn);
+
+    renderSaved();
+    fetchRecent();
+    loadSavedDetails();
+  </script>
+</body>
+</html>

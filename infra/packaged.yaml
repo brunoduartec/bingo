@@ -1,0 +1,419 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Bingo stack (mock) - API Gateway REST + Lambda handlers
+Parameters:
+  StageName:
+    Type: String
+    Default: dev
+    Description: Nome do stage do API Gateway.
+Globals:
+  Function:
+    Runtime: nodejs18.x
+    Timeout: 10
+    MemorySize: 128
+Resources:
+  FrontendBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: bingo-frontend-duartec
+      WebsiteConfiguration:
+        IndexDocument: index.html
+        ErrorDocument: index.html
+      CorsConfiguration:
+        CorsRules:
+        - AllowedOrigins:
+          - '*'
+          AllowedMethods:
+          - GET
+          - HEAD
+          AllowedHeaders:
+          - '*'
+          MaxAge: 300
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: false
+        RestrictPublicBuckets: false
+  FrontendBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket:
+        Ref: FrontendBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+        - Sid: PublicReadGetObject
+          Effect: Allow
+          Principal: '*'
+          Action: s3:GetObject
+          Resource:
+            Fn::Sub: ${FrontendBucket.Arn}/*
+  FrontendCloudFront:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        DefaultRootObject: index.html
+        Origins:
+        - Id: FrontendS3Origin
+          DomainName:
+            Fn::Sub: ${FrontendBucket}.s3-website-${AWS::Region}.amazonaws.com
+          CustomOriginConfig:
+            OriginProtocolPolicy: http-only
+        DefaultCacheBehavior:
+          TargetOriginId: FrontendS3Origin
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods:
+          - GET
+          - HEAD
+          - OPTIONS
+          CachedMethods:
+          - GET
+          - HEAD
+          - OPTIONS
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+        PriceClass: PriceClass_100
+        ViewerCertificate:
+          CloudFrontDefaultCertificate: true
+  BingoGamesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName:
+        Fn::Sub: bingo-games-${StageName}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+      - AttributeName: gameId
+        AttributeType: S
+      KeySchema:
+      - AttributeName: gameId
+        KeyType: HASH
+  BingoDrawsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName:
+        Fn::Sub: bingo-draws-${StageName}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+      - AttributeName: gameId
+        AttributeType: S
+      - AttributeName: sortKey
+        AttributeType: S
+      KeySchema:
+      - AttributeName: gameId
+        KeyType: HASH
+      - AttributeName: sortKey
+        KeyType: RANGE
+  BingoApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName:
+        Ref: StageName
+      Cors:
+        AllowMethods: "'GET,POST,PATCH,OPTIONS'"
+        AllowHeaders: "'Content-Type,Authorization'"
+        AllowOrigin: "'*'"
+      GatewayResponses:
+        DEFAULT_4XX:
+          StatusCode: 400
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: "'*'"
+              Access-Control-Allow-Headers: "'*'"
+              Access-Control-Allow-Methods: "'GET,POST,PATCH,OPTIONS'"
+        DEFAULT_5XX:
+          StatusCode: 500
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: "'*'"
+              Access-Control-Allow-Headers: "'*'"
+              Access-Control-Allow-Methods: "'GET,POST,PATCH,OPTIONS'"
+  CreateGameFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: s3://bingo-artifacts-duartec/2721e5ef3e7e3d3beec23abe83dd3ccb
+      Handler: handler.createGame
+      Environment:
+        Variables:
+          GAMES_TABLE:
+            Ref: BingoGamesTable
+          DRAWS_TABLE:
+            Ref: BingoDrawsTable
+      Policies:
+      - Statement:
+        - Effect: Allow
+          Action:
+          - dynamodb:GetItem
+          - dynamodb:PutItem
+          - dynamodb:UpdateItem
+          - dynamodb:Query
+          - dynamodb:Scan
+          Resource:
+          - Fn::GetAtt:
+            - BingoGamesTable
+            - Arn
+          - Fn::GetAtt:
+            - BingoDrawsTable
+            - Arn
+          - Fn::Sub: ${BingoGamesTable.Arn}/index/*
+          - Fn::Sub: ${BingoDrawsTable.Arn}/index/*
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId:
+              Ref: BingoApi
+            Path: /games
+            Method: post
+  RecordDrawFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: s3://bingo-artifacts-duartec/2721e5ef3e7e3d3beec23abe83dd3ccb
+      Handler: handler.recordDraw
+      Environment:
+        Variables:
+          GAMES_TABLE:
+            Ref: BingoGamesTable
+          DRAWS_TABLE:
+            Ref: BingoDrawsTable
+      Policies:
+      - Statement:
+        - Effect: Allow
+          Action:
+          - dynamodb:GetItem
+          - dynamodb:PutItem
+          - dynamodb:UpdateItem
+          - dynamodb:Query
+          - dynamodb:Scan
+          Resource:
+          - Fn::GetAtt:
+            - BingoGamesTable
+            - Arn
+          - Fn::GetAtt:
+            - BingoDrawsTable
+            - Arn
+          - Fn::Sub: ${BingoGamesTable.Arn}/index/*
+          - Fn::Sub: ${BingoDrawsTable.Arn}/index/*
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId:
+              Ref: BingoApi
+            Path: /games/{id}/draw
+            Method: post
+  UpdateGameFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: s3://bingo-artifacts-duartec/2721e5ef3e7e3d3beec23abe83dd3ccb
+      Handler: handler.updateGame
+      Environment:
+        Variables:
+          GAMES_TABLE:
+            Ref: BingoGamesTable
+          DRAWS_TABLE:
+            Ref: BingoDrawsTable
+      Policies:
+      - Statement:
+        - Effect: Allow
+          Action:
+          - dynamodb:GetItem
+          - dynamodb:PutItem
+          - dynamodb:UpdateItem
+          - dynamodb:Query
+          - dynamodb:Scan
+          Resource:
+          - Fn::GetAtt:
+            - BingoGamesTable
+            - Arn
+          - Fn::GetAtt:
+            - BingoDrawsTable
+            - Arn
+          - Fn::Sub: ${BingoGamesTable.Arn}/index/*
+          - Fn::Sub: ${BingoDrawsTable.Arn}/index/*
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId:
+              Ref: BingoApi
+            Path: /games/{id}
+            Method: patch
+  RecordWinnerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: s3://bingo-artifacts-duartec/2721e5ef3e7e3d3beec23abe83dd3ccb
+      Handler: handler.recordWinner
+      Environment:
+        Variables:
+          GAMES_TABLE:
+            Ref: BingoGamesTable
+          DRAWS_TABLE:
+            Ref: BingoDrawsTable
+      Policies:
+      - Statement:
+        - Effect: Allow
+          Action:
+          - dynamodb:GetItem
+          - dynamodb:PutItem
+          - dynamodb:UpdateItem
+          - dynamodb:Query
+          - dynamodb:Scan
+          Resource:
+          - Fn::GetAtt:
+            - BingoGamesTable
+            - Arn
+          - Fn::GetAtt:
+            - BingoDrawsTable
+            - Arn
+          - Fn::Sub: ${BingoGamesTable.Arn}/index/*
+          - Fn::Sub: ${BingoDrawsTable.Arn}/index/*
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId:
+              Ref: BingoApi
+            Path: /games/{id}/winner
+            Method: post
+  GetGameFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: s3://bingo-artifacts-duartec/2721e5ef3e7e3d3beec23abe83dd3ccb
+      Handler: handler.getGame
+      Environment:
+        Variables:
+          GAMES_TABLE:
+            Ref: BingoGamesTable
+          DRAWS_TABLE:
+            Ref: BingoDrawsTable
+      Policies:
+      - Statement:
+        - Effect: Allow
+          Action:
+          - dynamodb:GetItem
+          - dynamodb:PutItem
+          - dynamodb:UpdateItem
+          - dynamodb:Query
+          - dynamodb:Scan
+          Resource:
+          - Fn::GetAtt:
+            - BingoGamesTable
+            - Arn
+          - Fn::GetAtt:
+            - BingoDrawsTable
+            - Arn
+          - Fn::Sub: ${BingoGamesTable.Arn}/index/*
+          - Fn::Sub: ${BingoDrawsTable.Arn}/index/*
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId:
+              Ref: BingoApi
+            Path: /games/{id}
+            Method: get
+  GetDrawsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: s3://bingo-artifacts-duartec/2721e5ef3e7e3d3beec23abe83dd3ccb
+      Handler: handler.getDraws
+      Environment:
+        Variables:
+          GAMES_TABLE:
+            Ref: BingoGamesTable
+          DRAWS_TABLE:
+            Ref: BingoDrawsTable
+      Policies:
+      - Statement:
+        - Effect: Allow
+          Action:
+          - dynamodb:GetItem
+          - dynamodb:PutItem
+          - dynamodb:UpdateItem
+          - dynamodb:Query
+          - dynamodb:Scan
+          Resource:
+          - Fn::GetAtt:
+            - BingoGamesTable
+            - Arn
+          - Fn::GetAtt:
+            - BingoDrawsTable
+            - Arn
+          - Fn::Sub: ${BingoGamesTable.Arn}/index/*
+          - Fn::Sub: ${BingoDrawsTable.Arn}/index/*
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId:
+              Ref: BingoApi
+            Path: /games/{id}/draws
+            Method: get
+  ListRecentFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: s3://bingo-artifacts-duartec/2721e5ef3e7e3d3beec23abe83dd3ccb
+      Handler: handler.listRecent
+      Environment:
+        Variables:
+          GAMES_TABLE:
+            Ref: BingoGamesTable
+          DRAWS_TABLE:
+            Ref: BingoDrawsTable
+      Policies:
+      - Statement:
+        - Effect: Allow
+          Action:
+          - dynamodb:GetItem
+          - dynamodb:PutItem
+          - dynamodb:UpdateItem
+          - dynamodb:Query
+          - dynamodb:Scan
+          Resource:
+          - Fn::GetAtt:
+            - BingoGamesTable
+            - Arn
+          - Fn::GetAtt:
+            - BingoDrawsTable
+            - Arn
+          - Fn::Sub: ${BingoGamesTable.Arn}/index/*
+          - Fn::Sub: ${BingoDrawsTable.Arn}/index/*
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            RestApiId:
+              Ref: BingoApi
+            Path: /games/recent
+            Method: get
+Outputs:
+  ApiUrl:
+    Description: URL base do API Gateway.
+    Value:
+      Fn::Sub: https://${BingoApi}.execute-api.${AWS::Region}.amazonaws.com/${StageName}
+  CreateGameEndpoint:
+    Description: Endpoint para criar jogo.
+    Value:
+      Fn::Sub: https://${BingoApi}.execute-api.${AWS::Region}.amazonaws.com/${StageName}/games
+  FrontendBucketName:
+    Description: Bucket S3 para hospedar o frontend.
+    Value:
+      Ref: FrontendBucket
+  FrontendWebsiteURL:
+    Description: URL de website estático do bucket.
+    Value:
+      Fn::Sub: http://${FrontendBucket}.s3-website-${AWS::Region}.amazonaws.com
+  CloudFrontDomain:
+    Description: Domínio da distribuição CloudFront (CDN).
+    Value:
+      Fn::GetAtt:
+      - FrontendCloudFront
+      - DomainName
+  GamesTableName:
+    Description: Nome da tabela DynamoDB de jogos.
+    Value:
+      Ref: BingoGamesTable
+  DrawsTableName:
+    Description: Nome da tabela DynamoDB de sorteios.
+    Value:
+      Ref: BingoDrawsTable

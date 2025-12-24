@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bingo - Visão ao Vivo</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #111827;
+      --accent: #22c55e;
+      --muted: #94a3b8;
+      --text: #e2e8f0;
+      --cell-size: 64px;
+      --cell-font: 22px;
+      --cell-gap: 10px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: "Segoe UI", sans-serif;
+      background: radial-gradient(circle at 20% 20%, #1e293b, #0f172a 50%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+      gap: 16px;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--card);
+      color: var(--muted);
+      border: 1px solid #1f2937;
+      font-size: 14px;
+    }
+
+    main {
+      display: grid;
+      grid-template-columns: 3fr 1fr;
+      gap: 18px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    section {
+      background: var(--card);
+      border: 1px solid #1f2937;
+      border-radius: 12px;
+      padding: 16px;
+      min-height: 0;
+    }
+
+    h2 {
+      margin: 0 0 12px;
+      font-size: 18px;
+      letter-spacing: 0.5px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(var(--cell-size), 1fr));
+      grid-auto-rows: var(--cell-size);
+      gap: var(--cell-gap);
+    }
+
+    .cell {
+      width: var(--cell-size);
+      height: var(--cell-size);
+      display: grid;
+      place-items: center;
+      border-radius: 10px;
+      background: #0b1220;
+      border: 1px solid #1f2937;
+      font-size: var(--cell-font);
+      font-weight: 700;
+      color: var(--muted);
+      transition: background 0.2s, color 0.2s, transform 0.2s;
+    }
+
+    .cell.hit {
+      background: linear-gradient(145deg, #22c55e, #16a34a);
+      color: #0b1220;
+      transform: scale(1.03);
+    }
+
+    .stack {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+      gap: 8px;
+    }
+
+    .badge {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #0b1220;
+      border: 1px solid #1f2937;
+      text-align: center;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .badge.active {
+      background: #16a34a22;
+      color: #22c55e;
+      border-color: #22c55e55;
+    }
+
+    .admin-card input {
+      width: 100%;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid #1f2937;
+      background: #0b1220;
+      color: var(--text);
+      font-size: 16px;
+      margin-bottom: 8px;
+    }
+
+    .admin-card button {
+      width: 100%;
+      padding: 12px;
+      border-radius: 8px;
+      border: none;
+      background: var(--accent);
+      color: #052e16;
+      font-weight: 700;
+      font-size: 16px;
+      cursor: pointer;
+    }
+
+    .muted {
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .flex {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .scroll {
+      overflow: auto;
+      max-height: 320px;
+      padding-right: 4px;
+    }
+
+    @media (max-width: 960px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+
+      body {
+        padding: 12px;
+      }
+
+      header {
+        align-items: flex-start;
+      }
+
+      .grid {
+        gap: var(--cell-gap);
+      }
+
+      .list {
+        grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
+      }
+
+      .scroll {
+        max-height: 220px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <div class="flex">
+      <h1 style="margin:0;">Bingo</h1>
+      <span class="pill" id="game-status">Jogo #— aguardando início</span>
+    </div>
+    <div class="flex">
+      <a href="./new-game.html" class="pill" style="text-decoration:none;">Admin</a>
+      <span class="pill">Polling ativo</span>
+      <span class="pill" id="last-update">Última atualização: —</span>
+    </div>
+  </header>
+  <div style="background:#0b1220;border:1px solid #1f2937;border-radius:12px;padding:12px 16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;">
+    <div style="font-size:24px;font-weight:700;" id="game-name">Nome: —</div>
+    <div style="font-size:20px;color:#94a3b8;" id="game-prize">Prêmio: —</div>
+  </div>
+
+  <main>
+    <section>
+      <h2>Tabela</h2>
+      <div class="grid" id="board"></div>
+    </section>
+    <section class="stack">
+      <div>
+        <h2>Últimos sorteados</h2>
+        <div class="list" id="recent-list"></div>
+      </div>
+      <div>
+        <h2>Histórico do jogo</h2>
+        <div class="scroll" id="history"></div>
+      </div>
+      <div class="admin-card">
+        <h2>Admin (mock)</h2>
+        <input id="input-number" type="number" min="1" max="75" placeholder="Digite número sorteado">
+        <button id="btn-send">Registrar número</button>
+        <p class="muted">Esta tela usará chamadas REST com polling para evitar custos de WebSocket.</p>
+        <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
+          <input id="input-winner" type="text" placeholder="Nome do vencedor" style="flex:1; min-width:200px; padding:10px; border-radius:8px; border:1px solid #1f2937; background:#0b1220; color:var(--text);">
+          <button id="btn-winner" style="flex:0 0 auto;">Declarar vencedor</button>
+        </div>
+        <p class="muted">Ao declarar vencedor, o jogo é encerrado.</p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // Configure a URL base do API Gateway (ex: https://xxx.execute-api.us-east-1.amazonaws.com/dev)
+    const API_URL = "https://67jzf9cr3a.execute-api.us-east-1.amazonaws.com/dev"; // TODO: preencha com a URL base do API Gateway
+    const STORAGE_KEY = "bingoGameId";
+
+    const state = {
+      gameId: null,
+      gameName: "Jogo",
+      prize: "Prêmio",
+      drawn: [],
+      board: Array.from({ length: 75 }, (_, i) => i + 1),
+      polling: null,
+      status: "active",
+      winner: null,
+    };
+
+    const boardEl = document.getElementById('board');
+    const recentEl = document.getElementById('recent-list');
+    const historyEl = document.getElementById('history');
+    const statusEl = document.getElementById('game-status');
+    const lastUpdateEl = document.getElementById('last-update');
+    const inputEl = document.getElementById('input-number');
+    const headerEl = document.querySelector('header');
+    const inputWinnerEl = document.getElementById('input-winner');
+    const gameNameEl = document.getElementById('game-name');
+    const gamePrizeEl = document.getElementById('game-prize');
+
+    function resizeBoard() {
+      const target = 72;
+      const gap = Math.max(6, Math.min(14, (boardEl.clientWidth || window.innerWidth) * 0.012));
+      const boardWidth = boardEl.parentElement?.clientWidth || boardEl.clientWidth || window.innerWidth;
+      const approxCols = Math.max(5, Math.floor((boardWidth + gap) / (target + gap)));
+      const size = Math.max(40, Math.min(target, (boardWidth - gap * (approxCols - 1)) / approxCols));
+      const font = Math.max(16, size * 0.5);
+
+      document.documentElement.style.setProperty('--cell-gap', `${gap}px`);
+      document.documentElement.style.setProperty('--cell-size', `${size}px`);
+      document.documentElement.style.setProperty('--cell-font', `${font}px`);
+    }
+
+    function renderBoard() {
+      boardEl.innerHTML = '';
+      state.board.forEach((n) => {
+        const cell = document.createElement('div');
+        cell.className = 'cell' + (state.drawn.includes(n) ? ' hit' : '');
+        cell.textContent = n;
+        cell.addEventListener('click', () => handleSendNumber(n));
+        boardEl.appendChild(cell);
+      });
+    }
+
+    function renderRecent() {
+      recentEl.innerHTML = '';
+      const last = state.drawn.slice(-8).reverse();
+      last.forEach((n) => {
+        const item = document.createElement('div');
+        item.className = 'badge active';
+        item.textContent = n;
+        recentEl.appendChild(item);
+      });
+    }
+
+    function renderHistory() {
+      historyEl.innerHTML = '';
+      state.drawn.forEach((n, idx) => {
+        const row = document.createElement('div');
+        row.className = 'badge';
+        row.textContent = `#${idx + 1} — ${n}`;
+        historyEl.appendChild(row);
+      });
+    }
+
+    function updateStatus() {
+      const winnerInfo = state.winner ? ` | Vencedor: ${state.winner}` : "";
+      statusEl.textContent = `${state.gameName} (${state.gameId}) — ${state.drawn.length} números — Status: ${state.status}${winnerInfo} — Prêmio: ${state.prize}`;
+      lastUpdateEl.textContent = `Última atualização: ${new Date().toLocaleTimeString()}`;
+      gameNameEl.textContent = `Nome: ${state.gameName}`;
+      gamePrizeEl.textContent = `Prêmio: ${state.prize}`;
+    }
+
+    function renderAll() {
+      renderBoard();
+      renderRecent();
+      renderHistory();
+      updateStatus();
+    }
+
+    function loadStoredGameId() {
+      try {
+        return localStorage.getItem(STORAGE_KEY);
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function storeGameId(id) {
+      try {
+        localStorage.setItem(STORAGE_KEY, id);
+      } catch (e) {
+        // ignore
+      }
+    }
+
+    async function createGame() {
+      const res = await fetch(`${API_URL}/games`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      if (!res.ok) throw new Error('Falha ao criar jogo');
+      return res.json();
+    }
+
+    async function fetchGame(id) {
+      const res = await fetch(`${API_URL}/games/${id}`);
+      if (!res.ok) return null;
+      return res.json();
+    }
+
+    async function postDraw(number) {
+      const url = `${API_URL}/games/${state.gameId}/draw`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ number }),
+      });
+      return res;
+    }
+
+    async function postWinner(name) {
+      const url = `${API_URL}/games/${state.gameId}/winner`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ winner: name || "Vencedor" }),
+      });
+      return res;
+    }
+
+    async function handleSendNumber(nFromClick = null) {
+      const n = nFromClick ?? parseInt(inputEl.value, 10);
+      if (!n || n < 1 || n > 75) return;
+      if (!API_URL) {
+        alert('Configure API_URL no código antes de usar.');
+        return;
+      }
+      if (state.drawn.includes(n)) {
+        if (!nFromClick) alert('Número já registrado');
+        return;
+      }
+      try {
+        const res = await postDraw(n);
+        if (res.status === 409) {
+          alert('Número duplicado');
+        } else if (!res.ok) {
+          alert('Erro ao registrar número');
+        } else {
+          await pollOnce(true);
+        }
+      } catch (err) {
+        console.error(err);
+        alert('Erro de rede ao registrar número');
+      } finally {
+        if (!nFromClick) inputEl.value = '';
+      }
+    }
+
+    async function handleDeclareWinner() {
+      const name = inputWinnerEl.value.trim() || "Vencedor";
+      if (!API_URL) {
+        alert('Configure API_URL no código antes de usar.');
+        return;
+      }
+      try {
+        const res = await postWinner(name);
+        if (!res.ok) {
+          alert('Erro ao declarar vencedor');
+        } else {
+          await pollOnce(true);
+        }
+      } catch (err) {
+        console.error(err);
+        alert('Erro de rede ao declarar vencedor');
+      }
+    }
+
+    async function ensureGameId() {
+      if (state.gameId) return;
+      const stored = loadStoredGameId();
+      if (stored) {
+        const existing = await fetchGame(stored);
+        if (existing && existing.gameId) {
+          state.gameId = existing.gameId;
+          state.drawn = existing.draws || [];
+          renderAll();
+          return;
+        }
+      }
+      const created = await createGame();
+      state.gameId = created.gameId;
+      storeGameId(created.gameId);
+    }
+
+    async function pollOnce(forceFull = false) {
+      try {
+        await ensureGameId();
+        const game = await fetchGame(state.gameId);
+        if (game) {
+          state.status = game.status || "active";
+          state.winner = game.winner || null;
+          state.gameName = game.name || "Jogo";
+          state.prize = game.prize || "Prêmio";
+          state.drawn = Array.isArray(game.draws) ? game.draws : [];
+        }
+        renderAll();
+      } catch (err) {
+        console.error('Polling error', err);
+        statusEl.textContent = 'Erro de conexão';
+      } finally {
+        lastUpdateEl.textContent = `Última atualização: ${new Date().toLocaleTimeString()}`;
+      }
+    }
+
+    function startPolling() {
+      if (state.polling) clearInterval(state.polling);
+      state.polling = setInterval(() => pollOnce(), 5000);
+      pollOnce(true);
+    }
+
+    document.getElementById('btn-send').addEventListener('click', () => handleSendNumber());
+    document.getElementById('btn-winner').addEventListener('click', handleDeclareWinner);
+    resizeBoard();
+    renderAll();
+    startPolling();
+    window.addEventListener('resize', () => {
+      resizeBoard();
+      renderBoard();
+    });
+  </script>
+</body>
+
+</html>
